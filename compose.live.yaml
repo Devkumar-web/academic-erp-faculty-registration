@@ -1,0 +1,22 @@
+services:
+  db:
+    restart: unless-stopped
+  web:
+    restart: unless-stopped
+    environment:
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SITE_HOST: ${SITE_HOST:?Set your public DNS hostname in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,8 @@
+.git
+.env
+docs
+**/node_modules
+**/target
+**/dist
+faculty-photos
+*.zip
