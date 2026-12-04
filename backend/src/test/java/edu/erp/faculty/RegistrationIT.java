@@ -64,6 +64,18 @@ class RegistrationIT {
         mvc.perform(get("/api/faculty/"+employee+"/photo").with(USER)).andExpect(status().isForbidden());
     }
 
+    @Test void freshAdminSessionCanRetrievePriorRegistration() throws Exception {
+        mvc.perform(request(email,List.of(id("CS501")),png()).with(ADMIN).with(csrf()))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/logout").with(ADMIN).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get("/api/faculty").with(user("admin@example.org").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.email == '" + email + "')].courses")
+                        .value(org.hamcrest.Matchers.contains("CS501")));
+        mvc.perform(get("/api/faculty").with(USER)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/faculty")).andExpect(status().isUnauthorized());
+    }
+
     @Test void identicalAndSecondMeetingOverlapRejected() throws Exception {
         for(String other:List.of("MA501","CS503")) {
             mvc.perform(request(email,List.of(id("CS501"),id(other)),png()).with(ADMIN).with(csrf())).andExpect(status().isConflict());

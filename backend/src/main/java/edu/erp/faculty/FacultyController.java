@@ -1,6 +1,7 @@
 package edu.erp.faculty;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import jakarta.validation.Valid;
 import org.springframework.core.io.Resource;
@@ -36,6 +37,24 @@ class FacultyController {
 
     @GetMapping("/catalog")
     CatalogRepository.Catalog catalog() { return catalog.catalog(); }
+
+    record FacultyRecord(long employeeId, String name, String email, String title,
+                         String department, String courses) {}
+
+    @GetMapping("/faculty")
+    List<FacultyRecord> registeredFaculty() {
+        return db.sql("""
+                SELECT e.employee_id, concat_ws(' ', e.first_name, e.last_name) AS name,
+                       e.email, e.title, d.name AS department,
+                       coalesce(string_agg(c.course_code, ', ' ORDER BY c.course_code), '') AS courses
+                FROM employees e
+                JOIN departments d ON d.department_id = e.department
+                LEFT JOIN faculty_courses f ON f.faculty = e.employee_id
+                LEFT JOIN courses c ON c.course_id = f.course_id
+                GROUP BY e.employee_id, d.name
+                ORDER BY e.employee_id DESC
+                """).query(FacultyRecord.class).list();
+    }
 
     @PostMapping(value="/faculty", consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)

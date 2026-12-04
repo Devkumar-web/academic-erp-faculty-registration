@@ -376,10 +376,42 @@ function Registration({ catalog, session }) {
     </section>
   );
 }
+function RegisteredFaculty() {
+  const [records, setRecords] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    api("/api/faculty")
+      .then((rows) => { if (active) setRecords(rows); })
+      .catch((err) => { if (active) setError(err.message); });
+    return () => { active = false; };
+  }, []);
+  return (
+    <section>
+      <h1>Registered faculty</h1>
+      {error && <p className="error" role="alert">{error}</p>}
+      {!records && !error && <p role="status">Loading registrations…</p>}
+      {records?.length === 0 && <p>No faculty have been registered yet.</p>}
+      <div className="catalogue">
+        {records?.map((row) => (
+          <article key={row.employeeId}>
+            <small>Employee ID {row.employeeId}</small>
+            <h3>{row.name}</h3>
+            <p>{row.title} · {row.department}</p>
+            <p>{row.email}</p>
+            <p>Courses: {row.courses || "None assigned"}</p>
+            <a href={`/api/faculty/${row.employeeId}/photo`}>View photograph</a>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function App() {
   const [session, setSession] = useState(null);
   const [catalog, setCatalog] = useState(null);
-  const [page, setPage] = useState("register");
+  const [page, setPage] = useState("records");
   const [error, setError] = useState("");
   useEffect(() => {
     async function load() {
@@ -417,6 +449,7 @@ function App() {
         {session.role === "ADMIN" && (
           <nav aria-label="Registry sections">
             {[
+              ["records", "Registered faculty"],
               ["register", "Registration"],
               ["catalog", "Course catalogue"],
             ].map(([key, label]) => (
@@ -435,6 +468,7 @@ function App() {
             <Registration catalog={catalog} session={session} />
           </div>
         )}
+        {session.role === "ADMIN" && page === "records" && <RegisteredFaculty />}
         {(session.role !== "ADMIN" || page === "catalog") && (
           <Catalogue courses={catalog.courses} />
         )}
