@@ -4,9 +4,25 @@
 
 An administrator signs in with Google, enters faculty details, uploads a portrait and chooses compatible courses. On success the registry returns a database-issued employee ID. A second Google account demonstrates the Normal User role and can browse the same course catalogue.
 
-## First run on your laptop
+An Admin returning to **Registered faculty** can see earlier registrations, assigned courses and stored photographs. The Normal User account has read-only access to the catalogue.
 
-Install **Docker Desktop** and start it. The Docker route includes React, Java and PostgreSQL. Run the commands below in the directory containing `compose.yaml`.
+[Open the live application](https://faculty-registry.onrender.com) · [GitHub repository](https://github.com/Devkumar-web/academic-erp-faculty-registration)
+
+## Reports
+
+- [Full project report](docs/Project_Report_Dev_Kumar_MT2026020.pdf) — the LMS submission, including application screenshots, API responses and the database appendix.
+- [Database design report](docs/Database_Report_Dev_Kumar_MT2026020.pdf) — the standalone copy of that appendix, with the conceptual UML, relational schema and create, alter and insert scripts.
+
+## Run locally on Arch Linux
+
+Install Docker Engine and Compose if needed, then start Docker. The images supply Node.js, Java and PostgreSQL.
+
+```sh
+sudo pacman -S --needed docker docker-compose
+sudo systemctl start docker
+```
+
+Open the folder containing `compose.yaml`. If your account needs elevated permissions to use Docker, prefix the Docker commands below with `sudo`.
 
 1. Open [Google Cloud Console](https://console.cloud.google.com/) and create or select a project. Open **Google Auth Platform**. Under **Branding**, enter an application name, support email and contact email. Under **Audience**, choose **External** for personal Gmail accounts, keep the app in Testing and add both demo emails as test users. If your institution uses an Internal app, both accounts must belong to that organization.
 2. Under **Data Access**, select the basic OpenID, email and profile scopes if the console asks. Under **Clients → Create client**, select **Web application**. Name it Faculty Registry. Under **Authorized redirect URIs**, enter exactly `http://localhost:3000/login/oauth2/code/google`. This is a server-side OAuth client. The callback must be added to redirect URIs.
@@ -37,10 +53,10 @@ If switching Google accounts is difficult, use separate browser profiles or a pr
 
 ## Demo in five minutes
 
-1. Sign in as Admin. Enter a fictitious faculty member, e.g. Ananya Rao, Assistant Professor, Computer Science, with a new email. Use a JPEG/PNG portrait you have permission to upload (≤2 MiB and ≤4096 pixels per side).
+1. Sign in as Admin, open **Registration**, and enter a fictitious faculty member, e.g. Ananya Rao, Assistant Professor, Computer Science, with a new email. Use a JPEG/PNG portrait you have permission to upload (≤2 MiB and ≤4096 pixels per side).
 2. Select **CS501 Database Systems**. Reopen the dropdown. **MA501** shares Monday 09:00–10:00. **CS503** overlaps Wednesday 09:30–10:00. Both show the conflicting course. Select **CS504 Distributed Systems**, which starts exactly when CS501 ends on Monday.
 3. Submit and note the employee ID, portrait and course codes on the receipt. Use **Register another faculty member** and try the same email with different capitalization. The server returns 409 and the draft stays on screen.
-4. Sign in as the second Google account. It can view the catalogue. Registration is restricted by Spring Security. The automated HTTP test also checks that a direct Normal User POST with a valid CSRF token receives 403.
+4. Sign out and sign back in as Admin. Open **Registered faculty** and locate the saved employee ID. Then sign in as the second Google account. It can view the catalogue. Registration is restricted by Spring Security. The automated HTTP test also checks that a direct Normal User POST with a valid CSRF token receives 403.
 5. Show stored data with `docker compose exec db psql -U faculty -d faculty`, then run the query below. Exit using `\q`.
 
 ```sql
@@ -53,25 +69,20 @@ JOIN courses c ON c.course_id = f.course_id
 ORDER BY e.employee_id, c.course_code;
 ```
 
-## GitHub and submission
+## API
 
-The report is in `docs/Project_Report_Dev_Kumar_MT2026020.pdf`. The cover links to the designated GitHub repository. **Verify that it exists, contains this source and can be opened by your TA before submitting.** If private, invite the TA under **Settings → Collaborators** and verify access. Submit the single PDF by **6 December**. The source ZIP is for transferring the project.
-
-If the repository has yet to be created, sign in to [GitHub New](https://github.com/new), choose `Devkumar-web/academic-erp-faculty-registration`, select Private and leave the initialization boxes unchecked. After extracting the project, open a terminal inside the directory containing `compose.yaml`:
-
-```sh
-git init -b main
-git add .
-git commit -m "Implement Academic ERP faculty registration"
-git remote add origin https://github.com/Devkumar-web/academic-erp-faculty-registration.git
-git push -u origin main
-```
-
-If using the original workspace checkout, it already has a local commit. Use `git remote -v` and only add the remote if it is missing. For a first Git installation, set your Git author name and email if prompted. Use GitHub's browser or credential-manager login when pushing. Keep the OAuth client secret and database password out of Git.
+| Request | Access | Result |
+| --- | --- | --- |
+| `GET /api/session` | Any visitor | Role, email and CSRF details |
+| `GET /api/catalog` | Signed-in user | Departments, courses and meeting times |
+| `GET /api/faculty` | Admin | Previously registered employees and assignments |
+| `POST /api/faculty` | Admin | Accepts multipart JSON `details` and image `photo`. Returns 201 with the employee ID and assigned course codes. |
+| `GET /api/faculty/{id}/photo` | Admin | Saved portrait |
+| `POST /logout` | Session with CSRF token | Ends the session (204) |
 
 ## Free managed deployment
 
-Follow the [Render Free and Supabase Free setup](deploy/RENDER_FREE.md). Render deploys the Docker web service from GitHub. Supabase provides PostgreSQL and a private photograph bucket. The local Compose setup uses its existing volumes.
+Follow the [Render Free and Supabase Free setup](deploy/RENDER_FREE.md). Render deploys the Docker web service from GitHub. Supabase provides PostgreSQL and a private photograph bucket. In production, employee rows live in the Supabase `faculty_registry` schema and image files in the private `faculty-photos` bucket. Both survive a Render redeploy. The local Compose database and its volumes are separate from production.
 
 ## Troubleshooting
 
@@ -89,8 +100,8 @@ Follow the [Render Free and Supabase Free setup](deploy/RENDER_FREE.md). Render 
 ## Tests and development
 
 - Frontend requires Node 22 or newer. Run `cd frontend`, `npm ci`, `npm test` and `npm run build`.
-- Backend requires JDK 21 and Maven 3.9+. From `backend/`, `mvn test` runs the role-policy test. `mvn package` packages the React build from `../frontend/dist` into the Spring Boot JAR.
-- To reproduce integration tests, provision a **disposable PostgreSQL 16 database**. For example, run `docker run -d --name faculty-verification -e POSTGRES_DB=faculty_test -e POSTGRES_USER=faculty -e POSTGRES_PASSWORD=test_only -p 127.0.0.1:55432:5432 postgres:16-alpine`. Wait for `docker exec faculty-verification pg_isready -U faculty`. From the project root on macOS/Linux run `DB_NAME=faculty_test DB_USER=faculty DB_PASSWORD=test_only DB_PORT=55432 mvn -f backend/pom.xml -Dtest=RoleTest,RegistrationIT test`. On PowerShell, set those four values with `$env:DB_NAME="faculty_test"` etc., then run `mvn -f backend/pom.xml "-Dtest=RoleTest,RegistrationIT" test`. MockMvc supplies test principals and CSRF tokens. The database and photo writes are real. Tests insert synthetic employees into the test database.
+- Backend requires JDK 21 and Maven 3.9+. From `backend/`, `mvn test` runs the role-policy and remote photo storage tests. `mvn package` packages the React build from `../frontend/dist` into the Spring Boot JAR.
+- To reproduce integration tests, provision a **disposable PostgreSQL 16 database**. For example, run `docker run -d --name faculty-verification -e POSTGRES_DB=faculty_test -e POSTGRES_USER=faculty -e POSTGRES_PASSWORD=test_only -p 127.0.0.1:55432:5432 postgres:16-alpine`. Wait for `docker exec faculty-verification pg_isready -U faculty`. From the project root on macOS/Linux run `DB_NAME=faculty_test DB_USER=faculty DB_PASSWORD=test_only DB_PORT=55432 mvn -f backend/pom.xml -Dtest=RoleTest,RemotePhotoStoreTest,RegistrationIT test`. On PowerShell, set those four values with `$env:DB_NAME="faculty_test"` etc., then run `mvn -f backend/pom.xml "-Dtest=RoleTest,RemotePhotoStoreTest,RegistrationIT" test`. MockMvc supplies test principals and CSRF tokens. The database and photo writes are real. Tests insert synthetic employees into the test database.
 - For live UI development, run the backend on localhost:8080 with the database and Google settings exported in its environment. In `frontend/` run `npm run dev` and add the development callback `http://localhost:5173/login/oauth2/code/google` to the Google Web client. Vite proxies API and login requests to Spring.
 - Course content resides in the Flyway seed migration. Add a **new** V4 migration for changes to an installed database. Use the change-impact table in the report to trace edits through UI, service, SQL and tests.
 
